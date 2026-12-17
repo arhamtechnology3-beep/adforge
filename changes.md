@@ -8,6 +8,12 @@ Format: newest entries first. Date is local project context (IST).
 
 ## 2026-12-16
 
+### Deploy: City Map / campaigns UX live on Hostinger
+**What / why**  
+Pushed `c0f09b7` to `origin/main`; Hostinger Git auto-build for `adforge.arhamtechnology.com` **completed**. (CLI archive `hostinger up` builds failed as duplicates — ignore.)
+
+**Manual:** Hard-refresh `/campaigns` → Edit **Sales · Dec Sale · City Map · Divyaprabha** → Audience shows updated interests (no Pickleball). Draft list is at the top.
+
 ### Fix: Edit draft loads CSV interests + City Map interests as array
 **What / why**  
 Audience step still showed old chips (incl. Pickleball) because seed stored `audience.interests` as a CSV string while `startEdit` only applied **arrays**. Live Edit ignored the updated list. Now: DB interests saved as `string[]`; wizard accepts string or array and strips Pickleball / Tops Supermarket.
