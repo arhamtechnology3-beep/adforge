@@ -7,6 +7,11 @@ import {
   isHttpsWebsiteUrl,
 } from '@/lib/meta-campaign';
 import { resolvePublicCreativeImageUrl } from '@/lib/meta';
+import {
+  creativesFromLaunchAds,
+  scoreAndromedaReadiness,
+  type AndromedaReadinessReport,
+} from '@/lib/meta-optimize/andromeda-readiness';
 
 export type ValidationItem = {
   id: string;
@@ -21,6 +26,7 @@ export type CampaignValidationResult = {
   items: ValidationItem[];
   errors: string[];
   warnings: string[];
+  andromeda?: AndromedaReadinessReport;
 };
 
 const VALID_CTAS = new Set(META_CTA_OPTIONS.map((c) => c.value));
@@ -383,8 +389,44 @@ export function validateCampaignLaunch(opts: {
     }
   }
 
-  const valid = errors.length === 0;
-  const can_launch = valid && selectedAds.length > 0;
+  // Meta Andromeda readiness — creative diversity + signal/delivery fit
+  const andromeda = scoreAndromedaReadiness({
+    mode: 'launch',
+    creatives: creativesFromLaunchAds(selectedAds),
+    objective: input.objective || null,
+    interestCount: Array.isArray(input.audience?.interests)
+      ? input.audience!.interests!.filter(Boolean).length
+      : 0,
+    placements: input.audience?.placements || null,
+    hasPixel: Boolean(opts.has_pixel),
+  });
 
-  return { valid, can_launch, items, errors, warnings };
+  items.push({
+    id: 'andromeda_score',
+    label: `Andromeda readiness · ${andromeda.score}/100 (${andromeda.grade})`,
+    status: andromeda.ready ? 'pass' : andromeda.canLaunch ? 'warn' : 'fail',
+    message: andromeda.summary,
+  });
+
+  for (const check of andromeda.checks) {
+    if (check.status === 'pass') continue;
+    items.push({
+      id: check.id,
+      label: check.title,
+      status: check.blocksLaunch && check.status === 'fail' ? 'fail' : check.status,
+      message: check.recommendation
+        ? `${check.evidence} — ${check.recommendation}`
+        : check.evidence,
+    });
+    if (check.blocksLaunch && check.status === 'fail') {
+      errors.push(check.recommendation || check.evidence);
+    } else if (check.status === 'warn') {
+      warnings.push(check.recommendation || check.evidence);
+    }
+  }
+
+  const valid = errors.length === 0;
+  const can_launch = valid && selectedAds.length > 0 && andromeda.canLaunch;
+
+  return { valid, can_launch, items, errors, warnings, andromeda };
 }

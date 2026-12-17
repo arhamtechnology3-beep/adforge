@@ -27,6 +27,16 @@ type SuiteResponse = {
   };
   tracking?: { score: number; grade: string; checklist: Array<{ label: string; ok: boolean }>; issues: Array<{ title: string; detail: string }> };
   diversity?: { diversityScore: number; formatCount: number; conceptCount: number; recommendations: string[] };
+  andromeda?: {
+    score: number;
+    grade: string;
+    ready: boolean;
+    summary: string;
+    recommendations: string[];
+    pillars: Record<string, { score: number; weight: number }>;
+    hardBlockers: string[];
+    softWarnings: string[];
+  };
   budget?: { recommendedModel: string; biddingStrategy: string; notes: string[]; perCampaign: Array<{ name: string; action: string; rationale: string }> };
   ppc?: { breakEvenCpa: number; targetCpa: number; targetRoas: number; notes: string[] };
   orderGoal?: {
@@ -101,8 +111,8 @@ export default function OptimizeClient() {
         <div>
           <h1 className="text-2xl font-bold">Optimize</h1>
           <p className="text-muted mt-1 max-w-2xl">
-            Health Score, Ops v2 kill/scale, creative diversity, Pixel/CAPI tracking, budget & PPC math,
-            landing & A/B planner, attribution, lookalikes, brand DNA, and audit report.
+            Health Score, Andromeda readiness, Ops v2 kill/scale, creative diversity, Pixel/CAPI tracking,
+            budget & PPC math, landing & A/B planner, attribution, lookalikes, brand DNA, and audit report.
           </p>
           {data?.dryRun && (
             <p className="text-xs mt-2 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 inline-block">
@@ -148,6 +158,57 @@ export default function OptimizeClient() {
               ))}
           </div>
         </div>
+      </section>
+
+      {/* Andromeda readiness */}
+      <section className="rounded-2xl border border-gray-200 bg-white p-6 mb-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
+          <div>
+            <div className="text-sm text-muted flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" /> Meta Andromeda readiness
+            </div>
+            <div className="text-4xl font-extrabold tracking-tight mt-1">
+              {data?.andromeda?.score ?? '—'}
+              <span className="text-base font-semibold text-muted ml-2">
+                Grade {data?.andromeda?.grade || '—'}
+              </span>
+            </div>
+            <p className="text-sm text-muted mt-2 max-w-2xl">{data?.andromeda?.summary}</p>
+          </div>
+          <div
+            className={`text-xs font-semibold rounded-lg px-3 py-1.5 ${
+              data?.andromeda?.ready
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-amber-50 text-amber-900 border border-amber-200'
+            }`}
+          >
+            {data?.andromeda?.ready ? 'Ready for retrieval' : 'Needs prep'}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          {data?.andromeda &&
+            Object.entries(data.andromeda.pillars).map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-gray-50 p-3">
+                <div className="text-xs uppercase text-muted">{k}</div>
+                <div className="text-2xl font-bold">{v.score}</div>
+                <div className="text-xs text-muted">{Math.round(v.weight * 100)}% weight</div>
+              </div>
+            ))}
+        </div>
+        <ul className="text-sm space-y-1">
+          {(data?.andromeda?.recommendations || []).slice(0, 4).map((r) => (
+            <li key={r} className="text-muted">
+              • {r}
+            </li>
+          ))}
+          {!data?.andromeda?.recommendations?.length && (
+            <li className="text-emerald-700">Creatives + signals look Andromeda-friendly.</li>
+          )}
+        </ul>
+        <p className="text-xs text-muted mt-3">
+          Andromeda is Meta&apos;s ads retrieval engine — AdForge scores fit (diversity, CAPI, open delivery),
+          not a Meta toggle. Launch gate on Campaigns blocks near-duplicate packs.
+        </p>
       </section>
 
       <div className="grid lg:grid-cols-2 gap-6 mb-6">

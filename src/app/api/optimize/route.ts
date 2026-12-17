@@ -9,6 +9,8 @@ import {
   planPhotoshoot,
   planAudiences,
   computePpcMath,
+  scoreAndromedaReadiness,
+  creativesFromLaunchAds,
 } from '@/lib/meta-optimize';
 
 export async function GET(request: Request) {
@@ -27,6 +29,9 @@ export async function GET(request: Request) {
   if (view === 'health') {
     return NextResponse.json({ dryRun, health: suite.health });
   }
+  if (view === 'andromeda') {
+    return NextResponse.json({ dryRun, andromeda: suite.andromeda });
+  }
   if (view === 'audit') {
     return new NextResponse(suite.auditHtml, {
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -39,6 +44,7 @@ export async function GET(request: Request) {
     health: suite.health,
     tracking: suite.tracking,
     diversity: suite.diversity,
+    andromeda: suite.andromeda,
     budget: suite.budget,
     ppc: suite.ppc,
     orderGoal: suite.orderGoal,
@@ -67,6 +73,42 @@ export async function POST(request: Request) {
 
   const action = String(body.action || '');
   const store = await loadActiveStore(user.id);
+
+  if (action === 'andromeda_score') {
+    const ads = Array.isArray(body.ads) ? (body.ads as Array<Record<string, unknown>>) : [];
+    const creatives = creativesFromLaunchAds(
+      ads.map((a, i) => ({
+        id: String(a.id || `ad-${i + 1}`),
+        headline: (a.headline as string) || null,
+        copy_text: (a.copy_text as string) || (a.primaryText as string) || null,
+        ad_format: (a.ad_format as string) || (a.format as string) || null,
+      }))
+    );
+
+    const report = scoreAndromedaReadiness({
+      mode: (body.mode as 'account' | 'launch') || 'launch',
+      creatives,
+      objective: (body.objective as string) || null,
+      interestCount: body.interestCount != null ? Number(body.interestCount) : undefined,
+      placements:
+        (body.placements as {
+          reels?: boolean;
+          stories?: boolean;
+          fb_feed?: boolean;
+          ig_feed?: boolean;
+        }) || null,
+      hasPixel: body.hasPixel != null ? Boolean(body.hasPixel) : undefined,
+      tracking: body.tracking
+        ? (body.tracking as {
+            pixelConnected: boolean;
+            capiEnabled: boolean;
+            eventsSeen: string[];
+            emqScore?: number | null;
+          })
+        : null,
+    });
+    return NextResponse.json({ report });
+  }
 
   if (action === 'ab_plan') {
     const plan = designAbTest({

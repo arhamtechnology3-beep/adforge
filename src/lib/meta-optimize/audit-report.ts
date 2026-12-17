@@ -1,6 +1,7 @@
 import type { HealthScoreReport } from './types';
 import type { BudgetAdvice } from './budget-advisor';
 import type { DiversityReport } from './creative-diversity';
+import type { AndromedaReadinessReport } from './andromeda-readiness';
 import type { TrackingHealthReport } from './tracking-health';
 import type { PpcReport } from './ppc-math';
 import type { AttributionReport } from './attribution';
@@ -11,6 +12,7 @@ export type AuditReportInput = {
   health: HealthScoreReport;
   tracking?: TrackingHealthReport | null;
   diversity?: DiversityReport | null;
+  andromeda?: AndromedaReadinessReport | null;
   budget?: BudgetAdvice | null;
   ppc?: PpcReport | null;
   attribution?: AttributionReport | null;
@@ -95,6 +97,13 @@ export function buildAuditHtml(input: AuditReportInput): string {
     input.diversity
       ? `<section><h2>Creative diversity</h2><p>Score ${input.diversity.diversityScore} · formats ${input.diversity.formatCount} · concepts ${input.diversity.conceptCount}</p>
          <ul>${input.diversity.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul></section>`
+      : ''
+  }
+  ${
+    input.andromeda
+      ? `<section><h2>Andromeda readiness</h2>
+         <p><strong>${input.andromeda.score}/100 · Grade ${input.andromeda.grade}</strong> — ${escapeHtml(input.andromeda.summary)}</p>
+         <ul>${input.andromeda.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('') || '<li>Ready</li>'}</ul></section>`
       : ''
   }
   ${

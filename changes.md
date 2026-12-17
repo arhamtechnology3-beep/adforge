@@ -6,6 +6,110 @@ Format: newest entries first. Date is local project context (IST).
 
 ---
 
+## 2026-12-16
+
+### Fix: Edit draft loads CSV interests + City Map interests as array
+**What / why**  
+Audience step still showed old chips (incl. Pickleball) because seed stored `audience.interests` as a CSV string while `startEdit` only applied **arrays**. Live Edit ignored the updated list. Now: DB interests saved as `string[]`; wizard accepts string or array and strips Pickleball / Tops Supermarket.
+
+**Paths:** `CampaignWizard.tsx` (`startEdit`), draft `d214fceb-…` `launch_config.audience.interests`.
+
+**Manual:** On `/campaigns`, click **Edit** on `Sales · Dec Sale · City Map · Divyaprabha`, go to Audience — should show updated interests (no Pickleball). Hard-refresh first.
+
+### Audience: competitor conquest interests (RRP / FarmDidi) + safer Meta interest match
+**What / why**  
+Owner wants Interests so people who fund/see competitor ads (RRP, FarmDidi, …) also see Divyaprabha. Meta **does not** expose competitor-ad audiences or most D2C pickle brands as Interests — RRP/FarmDidi/Jhachi/etc. fail `adinterest` and are dropped. Saved Meta-resolvable food interests on City Map draft; documented competitor brands; fixed interest search so `pickle`≠Pickleball / `Tops`≠Topshop.
+
+**Paths:** `meta-targeting.ts` (`searchMetaInterest`), `audience-suggest.ts` (`PICKLE_COMPETITOR_BRANDS`, `SAVED_FOOD_INTERESTS`), draft `d214fceb-…` `launch_config.audience`.
+
+**Manual:** Hard-refresh Audience step / Edit draft — use listed resolvable interests. For true conquest, rely on Purchase optimization + these category interests (not brand-name chips). Optional later: Advantage+ / LAL of buyers.
+
+### UX: show campaign drafts at top of /campaigns
+**What / why**  
+City Map draft existed in DB but “Your campaigns” sat under the long wizard, so it looked missing. List moved above Goal step; drafts sorted first; City Map draft highlighted.
+
+**Paths:** `src/components/campaign-wizard/CampaignWizard.tsx`
+
+**Manual:** Hard-refresh `/campaigns` on Divyaprabha store — see `Sales · Dec Sale · City Map · Divyaprabha` (draft, ₹500).
+
+### Campaign: City Map Dec Sale draft seed script (₹500, draft-only)
+**What / why**  
+Owner confirmed ₹500/day, draft only, check Pixel/CAPI. Added `scripts/seed-city-map-dec-sale-campaign.ts` — uploads 8 clean creatives, creates `Sales · Dec Sale · City Map · Divyaprabha` draft (`OUTCOME_SALES`, destination `collections/all`), prints tracking + optional CAPI test Purchase. **No Meta push.**
+
+**Seeded (2026-12-17):** Draft `d214fceb-d391-4def-b612-f38110428a99` · 8 ads · ₹500/day · destination `collections/all` · **no Meta push**. Pixel linked (`2953426808324664`). CAPI test Purchase **ok** (live send, estimated EMQ ~6.2). No recent live Shopify CAPI yet — keep webhook `?store_id=5ac19992-aa9b-4944-8636-ef72f76a962e`.
+
+**Paths:** `scripts/seed-city-map-dec-sale-campaign.ts`, `npm run seed:city-map-dec-sale`, creatives in `public/campaigns/divyaprabha-dec-sale-city-map/*-clean.jpg`.
+
+**Manual:** Open draft in AdForge Campaigns → validate/Andromeda. Improve EMQ (email/phone + fbp/fbc). Confirm after a real order → live CAPI. Push to Meta only when ready.
+
+### Creative: strip Gemini watermarks from City Map finals (owner pack)
+**What / why**  
+Owner-supplied 7 city cards + hero had Gemini sparkle marks on the cream banner (cities) / BR corner (hero). Removed with cream fill (cities) + tight inpaint (hero). Clean set ready for visual OK → draft seed.
+
+**Paths:** `public/campaigns/divyaprabha-dec-sale-city-map/*-clean.jpg` and agent-host `assets/city-map-final-no-wm/`.
+
+**Manual:** Confirm BR corners clean in Preview; then approve seed (no Meta push yet).
+
+### Creative: City Map pack locked to approved hand-hold style
+**What / why**  
+Owner locked hero + Special Mango lady samples as the look. Extended same style to all 7 city cards (real DP jar refs). Folder `assets/city-map-approved/`.
+
+**Set:** hero-city-map-LOCKED · Special Mango locked · Rajkot · Junagadh Gor Keri · Bhavnagar Katka · Jamnagar Gunda · Porbandar Methia · Morbi Chhundo · Veraval Sweet Mango.
+
+**Manual:** Visual OK on new city cards; then seed AdForge draft → `collections/all`. No Meta push until approved.
+
+### Creative: Saurashtra Special · City Map Dec Sale (ladies + real jars)
+**What / why**  
+Campaign concept stays City Map + Saurashtra attire ladies. Diwali photos are **jar/label reference only**.
+
+**Assets:** also `assets/city-map-dec-sale/*`; preferred pack is `city-map-approved/`.
+
+### Creative: Dec Sale pack from real Diwali product photos (option A)
+**What / why**  
+Diwali stills kept as jar reference only; primary concept is City Map ladies pack above.
+
+### Creative: packshot lock — do not AI-redraw Divyaprabha jars
+**What / why**  
+AI scene gens were inventing wrong jar label colors/logos/twine (the circled label mistake). Correct workflow: empty hand-grip lifestyle scene + rembg **exact** store jar only (no side achar bowl) from `.tmp-products` packshots. Special Mango corrected sample: `divyaprabha-saurashtra-pickle-special-mango-1x1-CORRECT.jpg`.
+
+**Manual:** Prefer Dec Sale-from-Diwali pack above for product accuracy.
+
+### Creative: Divyaprabha Saurashtra Special · City Map (Dec Sale) — draft for approval
+**What / why**  
+New December Sales creative direction for Divyaprabha: City Map (7 Saurashtra cities ↔ 7 pickle SKUs), women-only faces in traditional kapdu/ghagra/odhani, destination `collections/all`. Offers locked: ₹749 → 10% off; ₹1800 → free 100g jar; ₹3000 → free 2×100g jars. Sample banners generated for owner visual OK before campaign seed / Meta push.
+
+**Assets (local):** `divyaprabha-saurashtra-city-map-hero-1x1.jpg`, `…-website-16x9.jpg`, `…-stories-9x16.jpg`, `divyaprabha-city-rajkot-special-mango-1x1.jpg` under agent-host assets.
+
+**Manual:** Confirm or request regenerates; then seed AdForge draft (no live Meta create until approved). Ensure Shopify/site shows the same tier offers.
+
+## 2026-11-04
+
+### Feature: Meta Andromeda readiness score + launch gate
+**What / why**  
+Meta Andromeda 2.0 is Meta’s ads retrieval engine (not a toggle). AdForge now scores how well creatives + Pixel/CAPI + audience openness fit retrieval, and blocks Meta create when a launch pack is near-duplicate noise.
+
+- Account score on **/optimize** (pillars: diversity, signals, delivery, freshness) + audit HTML section
+- Launch gate in `validateCampaignLaunch` — hard-block near-dupes / single-concept 3+ packs; soft-warn format/CAPI/interest stacking
+- **/ads** shows live Andromeda strip for approved creatives; Campaign wizard Review shows score card
+- API: `GET /api/optimize?view=andromeda`, `POST /api/optimize` `{ action: "andromeda_score", ads: [...] }`
+
+**Paths:** `src/lib/meta-optimize/andromeda-readiness.ts`, `orchestrate.ts`, `audit-report.ts`, `campaign-validation.ts`, `api/optimize`, `OptimizeClient`, `ValidationChecklist`, `CampaignWizard`, `ads/page.tsx`, `scripts/tests/meta-optimize.test.ts`, `campaign-sales-gate.test.ts`
+
+**Manual:** Redeploy / refresh. Open **/optimize** for account score. On **/campaigns** Review, near-identical creatives must be replaced before **Create on Meta**.
+
+## 2026-10-23
+
+### Paid Shopify orders were not reaching Meta
+**What / why**
+The Order payment webhook is installed, but the URL only has `user_id`. This account now has Divyaprabha Foods and Pickle Affair, so AdForge rejected the call before sending Purchase. Every saved CAPI row was a test from the Verify button, not a Shopify order. Magic Checkout also stores `fbclid`, and the webhook only read `_fbc`, so a Facebook click could not be matched.
+
+- When the URL has no `store_id`, the shop domain on the webhook (`X-Shopify-Shop-Domain`) picks the store whose website matches
+- `fbclid` on the order is sent to Meta as `fbc`
+
+**Paths:** `src/lib/stores.ts`, `src/app/api/webhooks/shopify/capi/route.ts`, `src/lib/meta-optimize/capi.ts`
+
+**Manual:** On the Order payment webhook, set the URL to `https://adforge.arhamtechnology.com/api/webhooks/shopify/capi?store_id=5ac19992-aa9b-4944-8636-ef72f76a962e` so Divyaprabha orders do not depend on the shop-domain match. Redeploy this commit. The two orders already paid will not be replayed.
+
 ## 2026-10-22
 
 ### Carousel files were still 1024×1024 in the preview

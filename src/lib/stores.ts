@@ -125,13 +125,47 @@ export async function listOwnedStores(userId: string): Promise<Store[]> {
   return listStoresForUser(userId);
 }
 
+/** Hostname without scheme or a leading www. */
+export function storeHost(value: string | null | undefined): string {
+  const raw = (value || '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(raw.includes('://') ? raw : `https://${raw}`).hostname
+      .replace(/^www\./i, '')
+      .toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Shopify sends `shop.myshopify.com`. Match that to the store whose website
+ * host is the same, or whose first label equals the myshopify subdomain.
+ */
+export function storeMatchesShop(
+  websiteUrl: string | null | undefined,
+  shopDomain: string | null | undefined
+): boolean {
+  const site = storeHost(websiteUrl);
+  const shop = storeHost(shopDomain);
+  if (!site || !shop) return false;
+  if (site === shop) return true;
+  if (shop.endsWith('.myshopify.com')) {
+    const label = shop.slice(0, -'.myshopify.com'.length);
+    return label.length > 0 && site.split('.')[0] === label;
+  }
+  return false;
+}
+
 /**
  * Shopify CAPI has no session. store_id wins.
- * user_id is accepted only while the account has a single store.
+ * user_id is accepted while the account has a single store, or when the
+ * Shopify shop domain matches one of the account's websites.
  */
 export async function resolveWebhookStore(opts: {
   userId?: string | null;
   storeId?: string | null;
+  shopDomain?: string | null;
 }): Promise<
   | { userId: string; storeId: string | null }
   | { error: string; status: number }
@@ -188,6 +222,18 @@ export async function resolveWebhookStore(opts: {
   }
 
   if ((stores || []).length > 1) {
+    const shop = storeHost(opts.shopDomain);
+    if (shop) {
+      const { data: rows, error: siteError } = await admin
+        .from('stores')
+        .select('id, website_url')
+        .eq('user_id', userId);
+      if (siteError) return { error: siteError.message, status: 500 };
+      const match = (rows || []).filter((row) =>
+        storeMatchesShop(row.website_url, shop)
+      );
+      if (match.length === 1) return { userId, storeId: match[0].id };
+    }
     return {
       error: 'This account has multiple stores. Use ?store_id= so events land on the right shop.',
       status: 400,

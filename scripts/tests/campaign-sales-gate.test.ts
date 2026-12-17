@@ -146,6 +146,50 @@ assert(
   'reels_pass_with_video'
 );
 
+assert(!!salesWithPixel.andromeda, 'andromeda_attached');
+assert(
+  salesWithPixel.items.some((i) => i.id === 'andromeda_score'),
+  'andromeda_score_item'
+);
+assert(salesWithPixel.andromeda!.canLaunch, 'single_creative_andromeda_launchable');
+
+const nearDupLaunch = validateCampaignLaunch({
+  input: {
+    name: 'Near dup pack',
+    objective: 'OUTCOME_SALES',
+    budget: 500,
+    website_url: 'https://divyaprabhafoods.com',
+    ad_ids: ['d1', 'd2'],
+    cta: 'SHOP_NOW',
+  },
+  ads: [
+    {
+      id: 'd1',
+      copy_text: 'Family variety pack free shipping today',
+      headline: '8 jars for 599',
+      image_url: 'https://cdn.example.com/a.jpg',
+      status: 'approved',
+      ad_format: 'carousel',
+    },
+    {
+      id: 'd2',
+      copy_text: 'Family variety pack free shipping now',
+      headline: '8 jars for 599',
+      image_url: 'https://cdn.example.com/b.jpg',
+      status: 'approved',
+      ad_format: 'carousel',
+    },
+  ],
+  meta_connected: true,
+  has_pixel: true,
+  page_id: '123',
+});
+assert(!nearDupLaunch.can_launch, 'andromeda_blocks_near_duplicates');
+assert(
+  nearDupLaunch.items.some((i) => i.id === 'andromeda_near_dupes' && i.status === 'fail'),
+  'near_dupe_item_fail'
+);
+
 if (failed) {
   console.error(`\n${failed} failed`);
   process.exit(1);

@@ -35,6 +35,8 @@ import {
   buildAuditHtml,
   dryRunOptimizeAccount,
   runOptimizeSuite,
+  scoreAndromedaReadiness,
+  creativesFromLaunchAds,
 } from '../../src/lib/meta-optimize';
 import { analyzePerformance } from '../../src/lib/ops-agent/rules';
 import { dryRunCampaignMetrics, dryRunPriorCpa } from '../../src/lib/ops-agent/dry-run';
@@ -62,6 +64,64 @@ async function main() {
     assert.deepEqual([...pillars].sort(), ['audience', 'creative', 'structure', 'tracking']);
     const w = Object.values(PILLAR_WEIGHTS).reduce((s, x) => s + x, 0);
     assert.ok(Math.abs(w - 1) < 1e-9);
+  });
+
+  await test('Andromeda readiness blocks near-duplicate launch packs', () => {
+    const dupes = scoreAndromedaReadiness({
+      mode: 'launch',
+      hasPixel: true,
+      objective: 'OUTCOME_SALES',
+      interestCount: 2,
+      placements: { fb_feed: true, ig_feed: true, stories: true, reels: true },
+      creatives: creativesFromLaunchAds([
+        {
+          id: '1',
+          headline: '8 jars for 599',
+          copy_text: 'Family variety pack free shipping today',
+          ad_format: 'carousel',
+        },
+        {
+          id: '2',
+          headline: '8 jars for 599',
+          copy_text: 'Family variety pack free shipping now',
+          ad_format: 'carousel',
+        },
+      ]),
+    });
+    assert.equal(dupes.canLaunch, false);
+    assert.ok(dupes.hardBlockers.length >= 1);
+    assert.ok(dupes.score >= 0 && dupes.score <= 100);
+
+    const diverse = scoreAndromedaReadiness({
+      mode: 'launch',
+      hasPixel: true,
+      objective: 'OUTCOME_SALES',
+      interestCount: 3,
+      placements: { fb_feed: true, ig_feed: true, stories: true, reels: true },
+      creatives: creativesFromLaunchAds([
+        {
+          id: '1',
+          headline: '8 jars festive bundle',
+          copy_text: 'Stock the pantry with authentic pickles',
+          ad_format: 'carousel',
+        },
+        {
+          id: '2',
+          headline: 'Kitchen taste test',
+          copy_text: 'Real home cooks try our mango pickle',
+          ad_format: 'video',
+        },
+        {
+          id: '3',
+          headline: 'Diwali thali ready',
+          copy_text: 'Gift boxes ship across India this week',
+          ad_format: 'stories',
+        },
+      ]),
+    });
+    assert.equal(diverse.canLaunch, true);
+    assert.ok(diverse.score >= 55);
+    assert.equal(diverse.ready, true);
   });
 
   await test('creative diversity detects near-duplicates + fatigue', () => {
@@ -160,6 +220,17 @@ async function main() {
     });
     assert.equal(event.eventName, 'Purchase');
     assert.equal(event.eventId, 'shopify_order_555');
+    assert.equal(event.userData.fbp, 'fb.1.x');
+    assert.equal(event.userData.fbc, null);
+
+    const clicked = shopifyOrderToCapiPurchase({
+      id: 556,
+      created_at: '2026-10-23T00:00:00.000Z',
+      total_price: '699.00',
+      currency: 'INR',
+      note_attributes: [{ name: 'fbclid', value: 'IwAR-click' }],
+    });
+    assert.equal(clicked.userData.fbc, 'fb.1.1792713600000.IwAR-click');
     assert.equal(event.customData?.currency, 'INR');
     assert.ok((estimateEmq(event.userData) as number) >= 4);
 
@@ -426,7 +497,10 @@ async function main() {
   await test('Audit HTML + full suite orchestration', () => {
     const suite = runOptimizeSuite(dryRunOptimizeAccount());
     assert.ok(suite.health.score >= 0);
+    assert.ok(suite.andromeda.score >= 0);
+    assert.ok(suite.andromeda.pillars.diversity);
     assert.ok(suite.auditHtml.includes('Meta Ads Health Audit'));
+    assert.ok(suite.auditHtml.includes('Andromeda readiness'));
     assert.ok(suite.auditHtml.includes('Grade'));
     assert.ok(suite.opsRecs.length >= 1);
     assert.ok(suite.photoshoot.styles.length === 5);
@@ -436,6 +510,7 @@ async function main() {
       health: suite.health,
       tracking: suite.tracking,
       diversity: suite.diversity,
+      andromeda: suite.andromeda,
       budget: suite.budget,
       ppc: suite.ppc,
       attribution: suite.attribution,

@@ -19,6 +19,7 @@
     "test:audience-suggest": "npx tsx scripts/tests/audience-suggest.test.ts",
     "test:preflight": "npx tsx scripts/tests/preflight-live-gate.ts",
     "launch:divyaprabha-sales": "npx tsx scripts/launch-divyaprabha-sales.ts",
+    "seed:city-map-dec-sale": "npx tsx scripts/seed-city-map-dec-sale-campaign.ts",
     "test:all": "npm run test:step1 && npm run test:step2 && npm run test:optimize && npm run test:timezone",
     "build:ad-library": "npx esbuild scripts/fetch-ad-library-web.ts --bundle --platform=node --format=cjs --outfile=scripts/fetch-ad-library-web.cjs --external:playwright --alias:@=./src && node -e \"const fs=require('fs'),p=require('playwright').chromium.executablePath();fs.writeFileSync('scripts/chromium-path.txt',p);console.log('[build:ad-library] browser:',p)\"",
     "worker": "npx tsx src/workers/start.ts",

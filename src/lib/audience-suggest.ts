@@ -302,43 +302,53 @@ export const DEFAULT_SALES_CITY_TIERS: CityTier[] = ['tier1', 'tier2'];
  * Food-category interests saved from the Diwali wizard.
  * Newspapers, generic shopping, and unrelated brands stay off this list.
  */
+/**
+ * Competitor brand names users want for “conquest” (RRP, FarmDidi, …).
+ * Meta Ad Interests almost never include these small D2C pickle brands —
+ * they fail `adinterest` search and are dropped at launch. Keep for UI /
+ * rationale; pair with RESOLVABLE food interests below for real delivery.
+ */
+export const PICKLE_COMPETITOR_BRANDS = [
+  'RRP',
+  'RRP Foods',
+  'FarmDidi',
+  'Farm Didi',
+  'Jhachi',
+  'Priya Foods',
+  'Priya Pickles',
+  "Mother's Recipe",
+  'Bedekar',
+  "Nilon's",
+  'Tops',
+  'Adani Spices',
+] as const;
+
+/**
+ * Interests Meta Targeting Search actually resolves for pickle / Gujarati food
+ * shoppers (validated against Graph `type=adinterest`). Prefer these for launch.
+ */
 export const SAVED_FOOD_INTERESTS = [
   'Indian cuisine',
-  'Organic food',
-  'KIND Healthy Snacks',
-  'Cooking',
-  'Foodie',
   'Gujarati cuisine',
-  'Dhoka',
-  'Thepla',
-  'Khakhra',
-  'Undhyu',
-  'Fafda',
-  'Pickling',
-  'pickle',
-  'pickles',
-  'Home cooking and homemade food',
-  'Traditional food',
-  'Priya Pickles',
+  'South Indian cuisine',
+  'North Indian cuisine',
+  'Cooking',
+  'Organic food',
   'Natural foods',
-  'Healthy eating',
-  'Homemade / handmade products',
-  'farmdidi',
-  'farmdidi pickle',
-  'farmdidi pickles',
-  'Jhachi pickle',
-  'Jhachi',
-  'Homemade food',
-  'Spices',
+  'Foodie',
   'Vegetarianism',
   'Recipes',
+  'healthy eating recipes',
+  'Online shopping',
   'Online food ordering',
-  'Home cooking',
-  'Gourmet food',
-  'Grocery shopping',
-  'Diwali',
-  'Festivals',
-  'Indian festivals',
+  'Gourmet Foods',
+  'Grocery store',
+  'Weddings',
+  'Breakfast',
+  'Tea',
+  'KIND Healthy Snacks',
+  // Competitor brand strings (may drop at Meta resolve — kept for wizard chips)
+  ...PICKLE_COMPETITOR_BRANDS,
 ];
 
 const CATEGORY_INTERESTS: Record<string, string[]> = {
@@ -699,17 +709,26 @@ export function suggestAudience(input: AudienceSuggestInput = {}): AudienceSugge
   if (fromCopy.length) {
     rationale.push('Interests inferred from competitor Ad Library copy');
   }
-  if (input.competitorBrands?.length) {
-    rationale.push(`Competitor brands referenced: ${input.competitorBrands.slice(0, 3).join(', ')}`);
+  const foodCategory = category === 'pickles' || category === 'food';
+  const competitorBrands = uniquePreserve(
+    [
+      ...(input.competitorBrands || []),
+      ...(foodCategory ? [...PICKLE_COMPETITOR_BRANDS] : []),
+    ],
+    20
+  );
+  if (competitorBrands.length) {
+    rationale.push(
+      `Competitor brands noted: ${competitorBrands.slice(0, 5).join(', ')} — Meta rarely has these as Interests; unresolved names are skipped at launch. Category interests still reach the same pickle shoppers.`
+    );
   }
 
-  const foodCategory = category === 'pickles' || category === 'food';
   // Store signals first, then competitor, then category pack (Organic only if mentioned)
   let interests = foodCategory
     ? [...SAVED_FOOD_INTERESTS]
     : [...fromStore, ...fromCopy, ...pack];
   if (foodCategory) {
-    rationale.push('Saved food-category interests');
+    rationale.push('Saved food-category interests (Meta-resolvable + competitor brand chips)');
   } else {
     const storeText = storeBlob.join(' ').toLowerCase();
     const mentionsOrganic = /organic|natural|preservative.?free|chemical.?free/.test(storeText);

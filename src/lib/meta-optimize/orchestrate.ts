@@ -1,5 +1,6 @@
 import { adviseBudget } from './budget-advisor';
 import { analyzeCreativeDiversity } from './creative-diversity';
+import { scoreAndromedaReadiness } from './andromeda-readiness';
 import { computeHealthScore } from './health-score';
 import { assessTrackingHealth } from './tracking-health';
 import { budgetForPurchases, computePpcMath } from './ppc-math';
@@ -42,6 +43,16 @@ function toOpsMetrics(account: OptimizeAccountInput): CampaignMetrics[] {
 export function runOptimizeSuite(account: OptimizeAccountInput) {
   const health = computeHealthScore(account);
   const diversity = analyzeCreativeDiversity(account.creatives);
+  const salesShare = account.campaigns.filter((c) =>
+    String(c.objective || '').includes('SALES')
+  ).length;
+  const andromeda = scoreAndromedaReadiness({
+    mode: 'account',
+    creatives: account.creatives,
+    tracking: account.tracking,
+    objective: salesShare > 0 ? 'OUTCOME_SALES' : account.campaigns[0]?.objective || null,
+    hasPixel: account.tracking.pixelConnected,
+  });
   const spend = account.campaigns.reduce((s, c) => s + c.spend, 0);
   const clicks = account.campaigns.reduce((s, c) => s + c.clicks, 0);
   const purchases = account.campaigns.reduce((s, c) => s + c.purchases, 0);
@@ -129,6 +140,7 @@ export function runOptimizeSuite(account: OptimizeAccountInput) {
     health,
     tracking,
     diversity,
+    andromeda,
     budget,
     ppc,
     attribution,
@@ -138,6 +150,7 @@ export function runOptimizeSuite(account: OptimizeAccountInput) {
     health,
     tracking,
     diversity,
+    andromeda,
     budget,
     ppc,
     orderGoal,

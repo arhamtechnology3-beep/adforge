@@ -405,7 +405,14 @@ export function CampaignWizard({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Audience suggest failed');
       const nextCities = data.citiesCsv || data.cities?.join(', ');
-      const nextInterests = data.interestsCsv || data.interests?.join(', ');
+      const nextInterestsRaw = data.interestsCsv || data.interests?.join(', ');
+      const nextInterests = nextInterestsRaw
+        ? interestListToCsv(
+            parseInterestList(String(nextInterestsRaw)).filter(
+              (n) => !/pickleball|tops supermarket/i.test(n)
+            )
+          )
+        : '';
       // Always apply API result when forced/replacing — do not re-read stale React state
       if (nextCities && replace) setLocations(nextCities);
       if (nextInterests && replace) setInterests(nextInterests);
@@ -677,6 +684,15 @@ export function CampaignWizard({
     }
   }
 
+  function audienceFieldToCsv(value: unknown): string | null {
+    if (Array.isArray(value)) {
+      const parts = value.map((v) => String(v || '').trim()).filter(Boolean);
+      return parts.length ? parts.join(', ') : null;
+    }
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    return null;
+  }
+
   function startEdit(campaign: MetaCampaign) {
     if (campaign.status !== 'draft') return;
     const config = (campaign.launch_config || {}) as Record<string, unknown>;
@@ -692,10 +708,25 @@ export function CampaignWizard({
     setAgeMax(String(audience.age_max ?? 65));
     const nextGender = String(audience.gender || 'ALL');
     setGender(nextGender === 'MEN' || nextGender === 'WOMEN' ? nextGender : 'ALL');
-    if (Array.isArray(audience.locations)) setLocations(audience.locations.join(', '));
-    if (Array.isArray(audience.interests)) setInterests(audience.interests.join(', '));
-    if (audience.placements && typeof audience.placements === 'object') {
-      setPlacements({ ...DEFAULT_PLACEMENTS, ...(audience.placements as PlacementToggles) });
+    // Interests/locations may be CSV strings (seed scripts) or string[]
+    const locCsv = audienceFieldToCsv(audience.locations);
+    const intCsv = audienceFieldToCsv(audience.interests);
+    if (locCsv) setLocations(locCsv);
+    if (intCsv) {
+      setInterests(
+        interestListToCsv(
+          parseInterestList(intCsv).filter((n) => !/pickleball|tops supermarket/i.test(n))
+        )
+      );
+    }
+    const placementSrc =
+      (audience.placements && typeof audience.placements === 'object'
+        ? audience.placements
+        : config.placements && typeof config.placements === 'object'
+          ? config.placements
+          : null) as PlacementToggles | null;
+    if (placementSrc) {
+      setPlacements({ ...DEFAULT_PLACEMENTS, ...placementSrc });
     }
     if (typeof audience.start_date === 'string' && audience.start_date) {
       setStartDate(audience.start_date);
@@ -740,26 +771,48 @@ export function CampaignWizard({
     }
   }
 
+  const sortedCampaigns = [...campaigns].sort((a, b) => {
+    // Drafts first, then newest
+    if (a.status === 'draft' && b.status !== 'draft') return -1;
+    if (b.status === 'draft' && a.status !== 'draft') return 1;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+
   const campaignList =
-    campaigns.length > 0 ? (
-      <div className="mt-10">
-        <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+    sortedCampaigns.length > 0 ? (
+      <div className="mb-8">
+        <h2 className="text-lg font-semibold mb-1 flex items-center gap-2">
           <Megaphone className="w-5 h-5" /> Your campaigns
         </h2>
-        <div className="space-y-3">
-          {campaigns.map((c) => (
-            <div key={c.id} className="meta-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[var(--muted)] mb-3">
+          Drafts first — including Sales · Dec Sale · City Map. Use Edit or Confirm &amp; Launch.
+        </p>
+        <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+          {sortedCampaigns.map((c) => (
+            <div
+              key={c.id}
+              className={`meta-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                c.status === 'draft' && /city map/i.test(c.name || '')
+                  ? 'border-indigo-300 bg-indigo-50/40'
+                  : ''
+              }`}
+            >
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <p className="font-semibold">{c.name || c.objective}</p>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${
-                    c.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                  }`}>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full ${
+                      c.status === 'active'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-yellow-100 text-yellow-700'
+                    }`}
+                  >
                     {c.status}
                   </span>
                 </div>
                 <p className="text-sm text-[var(--muted)] mt-0.5">
-                  {formatCurrency(c.budget || 0)}/day · {new Date(c.created_at).toLocaleDateString('en-IN')}
+                  {formatCurrency(c.budget || 0)}/day ·{' '}
+                  {new Date(c.created_at).toLocaleDateString('en-IN')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -929,6 +982,8 @@ export function CampaignWizard({
           objective={objective}
         />
       </div>
+
+      {campaignList}
 
       {toast && (
         <div className="mb-4 rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
@@ -1368,7 +1423,11 @@ export function CampaignWizard({
                   <div className="sm:col-span-2"><dt className="text-[var(--muted)]">Destination</dt><dd className="font-medium truncate">{websiteUrl}</dd></div>
                 </dl>
               </div>
-              <ValidationChecklist items={validation?.items || []} loading={validating} />
+              <ValidationChecklist
+                items={validation?.items || []}
+                loading={validating}
+                andromeda={validation?.andromeda}
+              />
             </div>
           )}
 
@@ -1573,8 +1632,6 @@ export function CampaignWizard({
           </div>
         </div>
       </div>
-
-      {campaignList}
     </div>
   );
 }

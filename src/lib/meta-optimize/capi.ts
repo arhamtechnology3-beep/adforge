@@ -124,6 +124,7 @@ export type ShopifyOrderLike = {
   total_price?: string | number;
   currency?: string;
   landing_site?: string | null;
+  created_at?: string | null;
   browser_ip?: string | null;
   client_details?: { user_agent?: string | null } | null;
   customer?: { id?: string | number; email?: string | null; phone?: string | null; first_name?: string | null; last_name?: string | null } | null;
@@ -143,6 +144,31 @@ export type ShopifyOrderLike = {
 function attr(order: ShopifyOrderLike, name: string): string | undefined {
   const hit = order.note_attributes?.find((a) => a.name.toLowerCase() === name.toLowerCase());
   return hit?.value;
+}
+
+function fbclidFromOrder(order: ShopifyOrderLike): string | undefined {
+  const named = attr(order, 'fbclid') || attr(order, '_fbclid');
+  if (named?.trim()) return named.trim();
+  const site = order.landing_site || '';
+  const match = site.match(/[?&]fbclid=([^&#]+)/);
+  if (!match) return undefined;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+/** Meta click id. Shopify stores `fbclid`; CAPI needs `fb.1.{time}.{fbclid}`. */
+export function fbcFromOrder(order: ShopifyOrderLike, fallback?: string | null): string | null {
+  const existing = fallback || attr(order, '_fbc') || attr(order, 'fbc');
+  if (existing?.trim()) return existing.trim();
+  const fbclid = fbclidFromOrder(order);
+  if (!fbclid) return null;
+  if (fbclid.startsWith('fb.')) return fbclid;
+  const parsed = order.created_at ? Date.parse(order.created_at) : Date.now();
+  const ts = Number.isFinite(parsed) ? parsed : Date.now();
+  return `fb.1.${ts}.${fbclid}`;
 }
 
 /** Map a Shopify order webhook payload → CAPI Purchase event. */
@@ -175,7 +201,7 @@ export function shopifyOrderToCapiPurchase(
       clientIpAddress: order.browser_ip || null,
       clientUserAgent: order.client_details?.user_agent || null,
       fbp: opts?.fbp || attr(order, '_fbp') || attr(order, 'fbp') || null,
-      fbc: opts?.fbc || attr(order, '_fbc') || attr(order, 'fbc') || null,
+      fbc: fbcFromOrder(order, opts?.fbc),
       firstName: order.customer?.first_name || order.billing_address?.first_name || null,
       lastName: order.customer?.last_name || order.billing_address?.last_name || null,
       city: order.billing_address?.city || null,

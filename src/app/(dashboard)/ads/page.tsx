@@ -719,6 +719,13 @@ export default function AdsPage() {
   const [productFilter, setProductFilter] = useState('all');
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [generatingProgress, setGeneratingProgress] = useState({ step: 0, total: 4, label: '' });
+  const [andromedaPreview, setAndromedaPreview] = useState<{
+    score: number;
+    grade: string;
+    ready: boolean;
+    canLaunch: boolean;
+    summary: string;
+  } | null>(null);
 
   function goToCampaignLaunch(adsList: MetaAdLibraryAd[] = selectedLibraryAds) {
     const platforms = new Set(
@@ -1377,6 +1384,57 @@ export default function AdsPage() {
 
   const approved = ads.filter((a) => a.status === 'approved');
   const approvedCount = approved.length;
+
+  useEffect(() => {
+    if (approved.length === 0) {
+      setAndromedaPreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void fetch('/api/optimize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'andromeda_score',
+          mode: 'launch',
+          objective: 'OUTCOME_SALES',
+          hasPixel: true,
+          ads: approved.slice(0, 12).map((ad) => ({
+            id: ad.id,
+            headline: ad.headline,
+            copy_text: ad.copy_text,
+            ad_format: ad.ad_format,
+          })),
+        }),
+      })
+        .then((res) => res.json())
+        .then((json) => {
+          if (cancelled || !json?.report) return;
+          setAndromedaPreview({
+            score: json.report.score,
+            grade: json.report.grade,
+            ready: json.report.ready,
+            canLaunch: json.report.canLaunch,
+            summary: json.report.summary,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setAndromedaPreview(null);
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // Fingerprint approved pack — avoid re-scoring on unrelated re-renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    approved
+      .map((a) => `${a.id}:${a.headline}:${a.copy_text?.slice(0, 40)}:${a.ad_format}`)
+      .join('|'),
+  ]);
+
   const filtered = ads.filter((ad) => {
     if (formatFilter !== 'all' && normalizeFormat(ad) !== formatFilter) return false;
     if (statusFilter !== 'all' && ad.status !== statusFilter) return false;
@@ -1469,6 +1527,27 @@ export default function AdsPage() {
             </button>
           )}
         </div>
+
+        {andromedaPreview && approvedCount > 0 && (
+          <div
+            className={`mt-3 w-full rounded-xl border px-3 py-2 text-xs flex flex-wrap items-center gap-2 ${
+              andromedaPreview.ready
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : andromedaPreview.canLaunch
+                  ? 'border-amber-200 bg-amber-50 text-amber-950'
+                  : 'border-red-200 bg-red-50 text-red-900'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-semibold">
+              Andromeda {andromedaPreview.score}/100 · {andromedaPreview.grade}
+            </span>
+            <span className="opacity-80">{andromedaPreview.summary}</span>
+            <a href="/optimize" className="ml-auto font-semibold underline underline-offset-2">
+              Optimize →
+            </a>
+          </div>
+        )}
 
         <button
           className="w-full lg:w-auto btn-primary flex items-center justify-center gap-2 text-xs py-2.5 px-5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 font-bold text-white shadow-md"

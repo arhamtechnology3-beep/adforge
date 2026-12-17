@@ -84,22 +84,54 @@ export async function searchMetaCity(
   }
 }
 
+function normalizeInterestLabel(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/['']/g, "'")
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Prefer exact / near-exact Meta interest names.
+ * First-hit matching maps "pickle"→Pickleball and "achar"→Actors — reject those.
+ */
 export async function searchMetaInterest(
   accessToken: string,
   query: string
 ): Promise<{ id: string; name: string } | null> {
   try {
+    const q = query.trim();
+    if (!q) return null;
     const params = new URLSearchParams({
       type: 'adinterest',
-      q: query,
+      q,
+      limit: '10',
       access_token: accessToken,
     });
     const res = await fetch(`${META_BASE}/search?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
-    const hit = data.data?.[0];
-    if (hit?.id) return { id: String(hit.id), name: hit.name || query };
-    return null;
+    const hits: Array<{ id?: string; name?: string }> = data.data || [];
+    if (!hits.length) return null;
+
+    const want = normalizeInterestLabel(q);
+    const wantStem = want.replace(/s$/, '');
+    const scored = hits
+      .filter((h) => h?.id && h?.name)
+      .map((h) => {
+        const name = normalizeInterestLabel(String(h.name));
+        const nameStem = name.replace(/s$/, '');
+        // Exact / simple plural only — never pickle→Pickleball, Tops→Tops Supermarket
+        const score = name === want || nameStem === wantStem ? 100 : 0;
+        return { id: String(h.id), name: String(h.name), score };
+      })
+      .filter((h) => h.score >= 100)
+      .sort((a, b) => b.score - a.score);
+
+    const best = scored[0];
+    if (!best) return null;
+    return { id: best.id, name: best.name };
   } catch {
     return null;
   }

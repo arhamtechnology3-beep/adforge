@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   const resolved = await resolveWebhookStore({
     userId: url.searchParams.get('user_id') || request.headers.get('x-adforge-user-id'),
     storeId: url.searchParams.get('store_id') || request.headers.get('x-adforge-store-id'),
+    shopDomain: request.headers.get('x-shopify-shop-domain'),
   });
   if ('error' in resolved) {
     return NextResponse.json({ error: resolved.error }, { status: resolved.status });
